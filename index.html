@@ -53,6 +53,29 @@
       <div class="empty-state" id="emptyProjects"><div class="empty-icon">▱</div><h3>Your studio is ready</h3><p>Create your first project to begin writing and arranging your film.</p><button class="btn btn-gold" id="emptyNew">Create first project</button></div>
     </section>
 
+    <section class="view" id="view-generator">
+      <div class="view-heading"><div><div class="eyebrow">PHOTO-LED PRODUCTION</div><h1>AI Video Studio</h1><p>Prepare a reference image and a production prompt for a future video engine.</p></div><span class="generator-lock">₦0 spending · Generation disabled</span></div>
+      <div class="generator-layout">
+        <div class="panel generator-panel">
+          <h3>1. Upload a reference photo</h3>
+          <p>Choose a clear photo from your phone. The image is saved only in this browser's local SceneCraft project.</p>
+          <label class="upload-zone" for="generatorImage"><span class="upload-symbol">＋</span><strong>Choose photo</strong><small>JPG, PNG or WebP · up to 8 MB</small><input id="generatorImage" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+          <div id="generatorImagePreview" class="generator-image-preview"><span>No photo selected</span></div>
+          <label for="generatorProject">Save to project</label><select id="generatorProject"></select>
+          <button class="btn btn-outline" id="saveReference" disabled>Save photo to Media Library</button>
+          <p id="referenceStatus" class="hint" aria-live="polite">Your photo is not uploaded to a server.</p>
+        </div>
+        <div class="panel generator-panel">
+          <h3>2. Describe your video</h3>
+          <label for="generatorMode">Production mode</label><select id="generatorMode"><option value="image-to-video">Image-to-video (use uploaded photo)</option><option value="text-to-video">Text-to-video (describe a scene)</option></select>
+          <label for="generatorPrompt">Scene prompt</label><textarea id="generatorPrompt" rows="9" placeholder="Describe the presenter, action, location, camera movement, lighting and dialogue..."></textarea>
+          <div class="generator-fields"><div><label for="generatorRatio">Aspect ratio</label><select id="generatorRatio"><option value="16:9">16:9 YouTube</option><option value="9:16">9:16 Shorts / Reels</option><option value="1:1">1:1 Square</option></select></div><div><label for="generatorQuality">Target quality</label><select id="generatorQuality"><option value="1080p">1080p target</option><option value="720p">720p target</option></select></div><div><label for="generatorDuration">Clip length</label><select id="generatorDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option></select></div></div>
+          <button class="btn btn-gold" id="prepareGeneration">Check production setup</button>
+          <div id="generationStatus" class="generation-status" role="status">AI generation is safely disabled. This screen prepares your project; it does not generate a video yet.</div>
+        </div>
+      </div>
+      <div class="panel generator-notice"><strong>Why is Generate disabled?</strong><p>This version has no connected video-generation engine. We will not send your photo anywhere or create paid API requests. When a verified no-cost engine is available, we can connect it with explicit spending safeguards.</p></div>
+    </section>
     <section class="view" id="view-script">
       <div class="view-heading"><div><div class="eyebrow">DEVELOP YOUR IDEA</div><h1>Script & Story</h1><p>Write your film concept, outline and scene dialogue.</p></div><button class="btn btn-gold" id="saveScript">Save script</button></div>
       <div class="panel two-col"><div><label>Project</label><select id="scriptProject"></select><label>Film title</label><input id="scriptTitle" placeholder="Give your story a title"><label>Genre</label><select id="scriptGenre"><option>Drama</option><option>Action</option><option>Comedy</option><option>Thriller</option><option>Documentary</option><option>Romance</option><option>Animation</option><option>Faith & Inspirational</option><option>Other</option></select><label>Story idea / logline</label><textarea id="scriptIdea" rows="5" placeholder="A one or two sentence description of your story…"></textarea></div>
@@ -128,5 +151,7 @@ Write dialogue here…"></textarea><div class="hint">Your writing is saved local
 </div>
 <div class="modal-backdrop" id="newModal"><div class="modal"><button class="modal-close" id="closeModal">×</button><div class="eyebrow gold">NEW CREATION</div><h2>Create a project</h2><label>Project name</label><input id="newName" placeholder="My first film"><label>Project format</label><select id="newFormat"><option value="16:9">Landscape film — 16:9</option><option value="9:16">Portrait video — 9:16</option><option value="1:1">Square video — 1:1</option></select><div class="modal-actions"><button class="btn btn-outline" id="cancelNew">Cancel</button><button class="btn btn-gold" id="createProject">Create project</button></div></div></div>
 <input type="file" id="projectFile" accept=".json,application/json" hidden>
+<link rel="stylesheet" href="./generator.css">
 <script src="./app.js"></script>
+<script src="./generator.js"></script>
 </body></html>
