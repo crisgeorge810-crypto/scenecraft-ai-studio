@@ -71,7 +71,7 @@ function allowedOptions(body) {
   if (typeof body.prompt !== "string" || body.prompt.trim().length < 3 || body.prompt.length > 3000) {
     throw new Error("Enter a scene prompt between 3 and 3,000 characters.");
   }
-  if (tool === "image-to-video" && !body.imageBase64) throw new Error("Choose a reference photo first.");
+  if (tool === "image-to-video" && !body.imageFilePath) throw new Error("Upload a reference photo first.");
   return { tool, seconds, prompt: body.prompt.trim() };
 }
 async function estimate(env, tool, seconds) {
@@ -80,27 +80,32 @@ async function estimate(env, tool, seconds) {
   });
   return mh(env, "/v1/estimate/video?" + qs.toString());
 }
-async function uploadImage(env, body) {
-  const mime = body.imageMime;
+async function createImageUpload(env, mime) {
   const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[mime];
   if (!ext) throw new Error("Reference photo must be JPG, PNG or WebP.");
-  const raw = String(body.imageBase64).replace(/^data:[^,]+,/, "");
-  const estimatedBytes = Math.floor(raw.length * 3 / 4);
-  if (!raw || estimatedBytes > MAX_IMAGE_BYTES) throw new Error("Reference photo must be no larger than 8 MB.");
   const urls = await mh(env, "/v1/files/upload-urls", {
     method: "POST",
     body: JSON.stringify({ items: [{ type: "image", extension: ext }] })
   });
   const item = urls.items?.[0];
   if (!item?.upload_url || !item?.file_path) throw new Error("Magic Hour did not return an image upload URL.");
-  const binary = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
-  const put = await fetch(item.upload_url, {
+  return { uploadUrl: item.upload_url, filePath: item.file_path };
+}
+async function streamImageUpload(request, uploadUrl) {
+  let target;
+  try { target = new URL(uploadUrl); } catch { throw new Error("Invalid temporary upload URL."); }
+  if (target.protocol !== "https:" || target.hostname !== "videos.magichour.ai" || !target.pathname.startsWith("/api-assets/")) {
+    throw new Error("Upload URL was not issued by Magic Hour.");
+  }
+  const mime = request.headers.get("Content-Type") || "application/octet-stream";
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error("Reference photo must be JPG, PNG or WebP.");
+  const put = await fetch(target.toString(), {
     method: "PUT",
     headers: { "Content-Type": mime },
-    body: binary
+    body: request.body
   });
   if (!put.ok) throw new Error("The reference photo could not be uploaded.");
-  return item.file_path;
+  return { uploaded: true };
 }
 async function handle(request, env) {
   const url = new URL(request.url);
@@ -133,6 +138,16 @@ async function handle(request, env) {
         canAfford: Number(cost.estimated_credits || 0) > 0 && acct.credits >= Number(cost.estimated_credits || 0) && acct.autoReload !== "active"
       }, 200, cors(request));
     }
+    if (url.pathname === "/image-upload-url" && request.method === "POST") {
+      const body = await request.json();
+      const result = await createImageUpload(env, body.mime);
+      return json(result, 200, cors(request));
+    }
+    if (url.pathname === "/image-upload" && request.method === "PUT") {
+      const uploadUrl = url.searchParams.get("url") || "";
+      const result = await streamImageUpload(request, uploadUrl);
+      return json(result, 200, cors(request));
+    }
     if (url.pathname === "/generate" && request.method === "POST") {
       if (env.ENABLE_GENERATION !== "true") {
         return json({ error: "Generation is deliberately disabled. First test the account and estimate safely." }, 403, cors(request));
@@ -158,9 +173,8 @@ async function handle(request, env) {
         style: { prompt: options.prompt }
       };
       if (options.tool === "image-to-video") {
-        const filePath = await uploadImage(env, body);
         endpoint = "/v1/image-to-video";
-        payload.assets = { image_file_path: filePath };
+        payload.assets = { image_file_path: body.imageFilePath };
       }
       const result = await mh(env, endpoint, { method: "POST", body: JSON.stringify(payload) });
       return json({
