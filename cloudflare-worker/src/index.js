@@ -135,7 +135,7 @@ async function handle(request, env) {
         estimatedCredits: Number(cost.estimated_credits || 0),
         creditsAvailable: acct.credits,
         autoReload: acct.autoReload,
-        canAfford: Number(cost.estimated_credits || 0) > 0 && acct.credits >= Number(cost.estimated_credits || 0) && acct.autoReload !== "active"
+        canAfford: Number(cost.estimated_credits || 0) > 0 && acct.credits >= Number(cost.estimated_credits || 0) && ["inactive", "disabled", "off"].includes(acct.autoReload)
       }, 200, cors(request));
     }
     if (url.pathname === "/image-upload-url" && request.method === "POST") {
@@ -162,7 +162,7 @@ async function handle(request, env) {
       const required = Number(cost.estimated_credits || 0);
       const ceiling = Number(env.MAX_CREDITS_PER_JOB || 120);
       if (!required || required > ceiling) throw new Error("The estimate exceeds the configured per-job credit ceiling. No job was submitted.");
-      if (acct.autoReload === "active") throw new Error("Auto Reload is active. Disable it in Magic Hour before generation.");
+      if (!["inactive", "disabled", "off"].includes(acct.autoReload)) throw new Error("Auto Reload is not confirmed off by the account API. No job was submitted.");
       if (acct.credits < required) throw new Error("Not enough credits. No job was submitted.");
       let endpoint = "/v1/text-to-video";
       const payload = {
