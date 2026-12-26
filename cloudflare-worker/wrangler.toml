@@ -1,0 +1,8 @@
+name = "scenecraft-magic-hour-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-26"
+workers_dev = true
+
+[vars]
+ENABLE_GENERATION = "false"
+MAX_CREDITS_PER_JOB = "120"
