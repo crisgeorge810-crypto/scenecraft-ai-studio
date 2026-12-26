@@ -26,7 +26,7 @@ This Worker keeps the Magic Hour API key on the server. It supports account chec
 - GET /health: checks deployment and safe-mode flags; never returns the API key.
 - GET /account: reads Magic Hour credits and Auto Reload status.
 - POST /estimate: non-billable estimate; JSON body with tool text-to-video or image-to-video and endSeconds 5.
-- POST /generate: disabled unless explicitly enabled in Worker variables; checks balance, estimate, Auto Reload and explicit confirmation before submitting.
+- POST /image-upload-url: obtains a short-lived Magic Hour upload URL for a JPG, PNG or WebP image.\n- PUT /image-upload?url=...: streams the selected image to the signed URL without decoding it inside the Worker.\n- POST /generate: disabled unless explicitly enabled in Worker variables; checks balance, estimate, Auto Reload and explicit confirmation before submitting.
 - GET /projects/:id: checks a submitted project's status.
 
 ## Important
