@@ -23,6 +23,8 @@
       "index.html",
       "app.js",
       "styles.css",
+      "generator.js",
+      "generator.css",
       "main.cjs",
       "package.json",
       "manifest.webmanifest",
