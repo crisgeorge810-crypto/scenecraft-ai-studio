@@ -55,27 +55,35 @@
     </section>
 
     <section class="view" id="view-generator">
-      <div class="view-heading"><div><div class="eyebrow">PHOTO-LED PRODUCTION</div><h1>AI Video Studio</h1><p>Prepare a reference image and a production prompt for a future video engine.</p></div><span class="generator-lock">₦0 spending · Generation disabled</span></div>
+      <div class="view-heading"><div><div class="eyebrow">AI VIDEO PRODUCTION</div><h1>AI Video Studio</h1><p>Create a clip from a written prompt or a reference photo.</p></div><span class="generator-lock">720P · Free-trial provider only</span></div>
+      <div class="panel">
+        <h3>Connect your private video engine</h3>
+        <p>Paste your deployed SceneCraft Cloudflare Worker URL. Your Agnes API key stays in Cloudflare and is never stored in this browser.</p>
+        <div class="generator-config"><div><label for="workerUrl">SceneCraft Worker URL</label><input id="workerUrl" type="url" placeholder="https://scenecraft-agnes-video.yourname.workers.dev"></div><button class="btn btn-outline" id="testWorker">Save & test connection</button></div>
+        <label for="workerAccessCode">Private access code</label><input id="workerAccessCode" type="password" autocomplete="off" placeholder="Set by you as a Cloudflare Worker secret">
+        <p class="generator-small">Do not paste your Agnes API key here. Only enter the public Worker URL.</p>
+      </div>
       <div class="generator-layout">
         <div class="panel generator-panel">
-          <h3>1. Upload a reference photo</h3>
-          <p>Choose a clear photo from your phone. The image is saved only in this browser's local SceneCraft project.</p>
+          <h3>1. Reference photo (optional)</h3>
+          <p>For image-to-video, choose a clear JPG, PNG or WebP photo. It is uploaded to your configured Cloudflare R2 bucket only when you generate.</p>
           <label class="upload-zone" for="generatorImage"><span class="upload-symbol">＋</span><strong>Choose photo</strong><small>JPG, PNG or WebP · up to 8 MB</small><input id="generatorImage" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
           <div id="generatorImagePreview" class="generator-image-preview"><span>No photo selected</span></div>
-          <label for="generatorProject">Save to project</label><select id="generatorProject"></select>
+          <label for="generatorProject">Save a copy to project</label><select id="generatorProject"></select>
           <button class="btn btn-outline" id="saveReference" disabled>Save photo to Media Library</button>
-          <p id="referenceStatus" class="hint" aria-live="polite">Your photo is not uploaded to a server.</p>
+          <p id="referenceStatus" class="hint" aria-live="polite">You can use a prompt alone for text-to-video.</p>
         </div>
         <div class="panel generator-panel">
           <h3>2. Describe your video</h3>
-          <label for="generatorMode">Production mode</label><select id="generatorMode"><option value="image-to-video">Image-to-video (use uploaded photo)</option><option value="text-to-video">Text-to-video (describe a scene)</option></select>
-          <label for="generatorPrompt">Scene prompt</label><textarea id="generatorPrompt" rows="9" placeholder="Describe the presenter, action, location, camera movement, lighting and dialogue..."></textarea>
-          <div class="generator-fields"><div><label for="generatorRatio">Aspect ratio</label><select id="generatorRatio"><option value="16:9">16:9 YouTube</option><option value="9:16">9:16 Shorts / Reels</option><option value="1:1">1:1 Square</option></select></div><div><label for="generatorQuality">Target quality</label><select id="generatorQuality"><option value="1080p">1080p target</option><option value="720p">720p target</option></select></div><div><label for="generatorDuration">Clip length</label><select id="generatorDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option></select></div></div>
-          <button class="btn btn-gold" id="prepareGeneration">Check production setup</button>
-          <div id="generationStatus" class="generation-status" role="status">AI generation is safely disabled. This screen prepares your project; it does not generate a video yet.</div>
+          <label for="generatorMode">Production mode</label><select id="generatorMode"><option value="text-to-video">Text-to-video</option><option value="image-to-video">Photo-to-video (preserve reference appearance)</option></select>
+          <label for="generatorPrompt">Scene prompt</label><textarea id="generatorPrompt" rows="8" placeholder="Describe the person, action, location, camera movement, lighting, style and dialogue..."></textarea>
+          <div class="generator-fields"><div><label for="generatorRatio">Aspect ratio</label><select id="generatorRatio"><option value="16:9">16:9 YouTube</option><option value="9:16">9:16 Shorts / Reels</option><option value="1:1">1:1 Square</option><option value="4:3">4:3</option><option value="3:4">3:4</option><option value="21:9">21:9 Cinematic</option></select></div><div><label for="generatorQuality">Resolution</label><select id="generatorQuality" disabled><option value="720P">720P only</option></select></div><div><label for="generatorDuration">Clip length</label><select id="generatorDuration"><option value="4">4 seconds</option><option value="5" selected>5 seconds</option><option value="6">6 seconds</option><option value="7">7 seconds</option><option value="8">8 seconds</option><option value="9">9 seconds</option><option value="10">10 seconds</option><option value="11">11 seconds</option><option value="12">12 seconds</option></select></div></div>
+          <button class="btn btn-gold" id="prepareGeneration">Generate video</button>
+          <div id="generationStatus" class="generation-status" role="status">Generation stays locked until the Worker is configured and the provider's current $0 trial price is confirmed.</div>
+          <div id="generatedResult" class="generator-result" hidden><video id="generatedVideo" controls playsinline></video><a id="generatedDownload" target="_blank" rel="noopener">Open / save generated video</a></div>
         </div>
       </div>
-      <div class="panel generator-notice"><strong>Why is Generate disabled?</strong><p>This version has no connected video-generation engine. We will not send your photo anywhere or create paid API requests. When a verified no-cost engine is available, we can connect it with explicit spending safeguards.</p></div>
+      <div class="panel generator-notice"><strong>Strict free-use warning</strong><p>This connector uses only Agnes Video 2.5 Flash at 720P. Agnes currently lists a $0 trial price but says the offer is temporary. Do not enable it unless your Agnes console still confirms $0 and you have not added billing or paid balance. If the offer ends, keep generation disabled. No paid model or paid fallback is used. Cloudflare R2 also has separate quotas and account requirements.</p></div>
     </section>
     <section class="view" id="view-script">
       <div class="view-heading"><div><div class="eyebrow">DEVELOP YOUR IDEA</div><h1>Script & Story</h1><p>Write your film concept, outline and scene dialogue.</p></div><button class="btn btn-gold" id="saveScript">Save script</button></div>
