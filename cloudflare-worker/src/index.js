@@ -1,26 +1,23 @@
 /**
- * SceneCraft private-beta proxy for Magic Hour.
- * Safe default: generation is OFF until ENABLE_GENERATION=true is set
- * as a Cloudflare Worker variable. Never put provider keys in browser code.
+ * SceneCraft Agnes Video 2.5 Flash bridge.
+ * Fail-closed defaults: no generation unless BOTH explicit flags are enabled.
+ * This bridge never selects a paid model or falls back to a paid provider.
  */
-const API = "https://api.magichour.ai";
+const AGNES_API = "https://apihub.agnes-ai.com";
+const MODEL = "agnes-video-2.5-flash";
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const ALLOWED_ORIGINS = new Set([
   "https://crisgeorge810-crypto.github.io",
   "http://localhost:8788",
   "http://127.0.0.1:8788"
 ]);
-const MODEL = "ltx-2.5";
-const RESOLUTION = "480p";
-const MAX_SECONDS = 5;
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 function cors(request) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = ALLOWED_ORIGINS.has(origin) ? origin : "null";
   return {
-    "Access-Control-Allow-Origin": allowed,
+    "Access-Control-Allow-Origin": ALLOWED_ORIGINS.has(origin) ? origin : "null",
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, X-SceneCraft-Key",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -31,176 +28,138 @@ function json(data, status, headers) {
     headers: { "Content-Type": "application/json; charset=utf-8", ...headers }
   });
 }
-async function mh(env, path, init = {}) {
-  if (!env.MAGIC_HOUR_API_KEY) throw new Error("Magic Hour API key is not configured in Cloudflare.");
-  const response = await fetch(API + path, {
+function authorized(request, env) {
+  const expected = env.SCENECRAFT_ACCESS_CODE || "";
+  const supplied = request.headers.get("X-SceneCraft-Key") || "";
+  return Boolean(expected && supplied && supplied === expected);
+}
+function enabled(env) {
+  return env.ENABLE_AGNES_GENERATION === "true" &&
+    env.AGNES_FREE_TRIAL_CONFIRMED === "true" &&
+    Boolean(env.AGNES_API_KEY) && Boolean(env.SCENECRAFT_ACCESS_CODE);
+}
+async function agnes(path, init, env) {
+  if (!env.AGNES_API_KEY) throw new Error("AGNES_API_KEY is not configured as a Worker secret.");
+  const response = await fetch(AGNES_API + path, {
     ...init,
     headers: {
-      "Authorization": "Bearer " + env.MAGIC_HOUR_API_KEY,
+      "Authorization": "Bearer " + env.AGNES_API_KEY,
       "Accept": "application/json",
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...(init.headers || {})
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(init?.headers || {})
     }
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(body.message || body.code || "Magic Hour request failed.");
+    const error = new Error(body.error?.message || body.detail || body.message || "Agnes AI request failed.");
     error.status = response.status;
-    error.details = body;
     throw error;
   }
   return body;
 }
-async function account(env) {
-  const data = await mh(env, "/v1/account");
-  return {
-    credits: Number(data.credits || 0),
-    tier: data.tier || "unknown",
-    autoReload: data.auto_reload?.status || "unknown"
-  };
-}
-function allowedOptions(body) {
-  const tool = body.tool;
-  if (!["text-to-video", "image-to-video"].includes(tool)) {
-    throw new Error("Only text-to-video and image-to-video are enabled.");
-  }
-  const seconds = Number(body.endSeconds || MAX_SECONDS);
-  if (seconds !== MAX_SECONDS) throw new Error("Private beta is limited to 5-second clips.");
-  if (body.model && body.model !== MODEL) throw new Error("Only the LTX 2.5 model is allowed in this budget-limited test.");
-  if (body.resolution && body.resolution !== RESOLUTION) throw new Error("Only 480p is enabled in the budget-limited test.");
-  if (typeof body.prompt !== "string" || body.prompt.trim().length < 3 || body.prompt.length > 3000) {
-    throw new Error("Enter a scene prompt between 3 and 3,000 characters.");
-  }
-  if (tool === "image-to-video" && !body.imageFilePath) throw new Error("Upload a reference photo first.");
-  return { tool, seconds, prompt: body.prompt.trim() };
-}
-async function estimate(env, tool, seconds) {
-  const qs = new URLSearchParams({
-    tool, end_seconds: String(seconds), model: MODEL, resolution: RESOLUTION, audio: "false"
-  });
-  return mh(env, "/v1/estimate/video?" + qs.toString());
-}
-async function createImageUpload(env, mime) {
-  const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[mime];
-  if (!ext) throw new Error("Reference photo must be JPG, PNG or WebP.");
-  const urls = await mh(env, "/v1/files/upload-urls", {
-    method: "POST",
-    body: JSON.stringify({ items: [{ type: "image", extension: ext }] })
-  });
-  const item = urls.items?.[0];
-  if (!item?.upload_url || !item?.file_path) throw new Error("Magic Hour did not return an image upload URL.");
-  return { uploadUrl: item.upload_url, filePath: item.file_path };
-}
-async function streamImageUpload(request, uploadUrl) {
-  let target;
-  try { target = new URL(uploadUrl); } catch { throw new Error("Invalid temporary upload URL."); }
-  if (target.protocol !== "https:" || target.hostname !== "videos.magichour.ai" || !target.pathname.startsWith("/api-assets/")) {
-    throw new Error("Upload URL was not issued by Magic Hour.");
-  }
-  const mime = request.headers.get("Content-Type") || "application/octet-stream";
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error("Reference photo must be JPG, PNG or WebP.");
-  const put = await fetch(target.toString(), {
-    method: "PUT",
-    headers: { "Content-Type": mime },
-    body: request.body
-  });
-  if (!put.ok) throw new Error("The reference photo could not be uploaded.");
-  return { uploaded: true };
-}
 async function handle(request, env) {
   const url = new URL(request.url);
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request) });
+  const headers = cors(request);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+
   if (url.pathname === "/health" && request.method === "GET") {
     return json({
-      service: "SceneCraft Magic Hour proxy",
-      configured: Boolean(env.MAGIC_HOUR_API_KEY),
-      generationEnabled: env.ENABLE_GENERATION === "true",
-      safeMode: env.ENABLE_GENERATION !== "true"
-    }, 200, cors(request));
+      service: "SceneCraft Agnes free-trial bridge",
+      provider: "Agnes AI",
+      model: MODEL,
+      configured: Boolean(env.AGNES_API_KEY),
+      mediaStorageConfigured: Boolean(env.MEDIA_BUCKET),
+      accessCodeConfigured: Boolean(env.SCENECRAFT_ACCESS_CODE),
+      generationEnabled: enabled(env),
+      safeMode: !enabled(env),
+      resolution: "720P"
+    }, 200, headers);
   }
-  if (!env.MAGIC_HOUR_API_KEY) return json({ error: "Add MAGIC_HOUR_API_KEY as a Cloudflare Worker secret first." }, 503, cors(request));
-  try {
-    if (url.pathname === "/account" && request.method === "GET") {
-      return json(await account(env), 200, cors(request));
+
+  // Store a private-reference upload in R2 and expose it at an unguessable URL
+  // so the provider can fetch it. R2 is a separate Cloudflare service/quota.
+  if (url.pathname === "/media" && request.method === "POST") {
+    if (!authorized(request, env)) return json({ error: "Enter the private SceneCraft access code configured by the Worker owner." }, 401, headers);
+    if (!env.MEDIA_BUCKET) return json({ error: "Cloudflare R2 binding MEDIA_BUCKET is missing. Image-to-video is unavailable until it is configured." }, 503, headers);
+    const mime = request.headers.get("Content-Type") || "";
+    const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[mime];
+    if (!ext) return json({ error: "Use a JPG, PNG or WebP reference photo." }, 415, headers);
+    const length = Number(request.headers.get("Content-Length") || 0);
+    if (length > MAX_IMAGE_BYTES) return json({ error: "Reference photo must be 8 MB or smaller." }, 413, headers);
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) return json({ error: "Reference photo is empty or exceeds 8 MB." }, 413, headers);
+    const id = crypto.randomUUID();
+    await env.MEDIA_BUCKET.put(id, bytes, {
+      httpMetadata: { contentType: mime, cacheControl: "public, max-age=3600" },
+      customMetadata: { extension: ext }
+    });
+    return json({ imageUrl: url.origin + "/media/" + id }, 201, headers);
+  }
+
+  const mediaMatch = url.pathname.match(/^\/media\/([0-9a-f-]{36})$/i);
+  if (mediaMatch && request.method === "GET") {
+    if (!env.MEDIA_BUCKET) return json({ error: "Media storage is not configured." }, 503, headers);
+    const object = await env.MEDIA_BUCKET.get(mediaMatch[1]);
+    if (!object) return json({ error: "Reference image expired or not found." }, 404, headers);
+    const responseHeaders = new Headers(headers);
+    object.writeHttpMetadata(responseHeaders);
+    responseHeaders.set("Cache-Control", "public, max-age=3600");
+    responseHeaders.set("X-Content-Type-Options", "nosniff");
+    return new Response(object.body, { headers: responseHeaders });
+  }
+
+  if (url.pathname === "/generate" && request.method === "POST") {
+    if (!authorized(request, env)) return json({ error: "Enter the private SceneCraft access code configured by the Worker owner." }, 401, headers);
+    if (!enabled(env)) {
+      return json({ error: "Generation is locked. Configure the Agnes secret and explicitly confirm the provider's $0 trial price before enabling it." }, 403, headers);
     }
-    if (url.pathname === "/estimate" && request.method === "POST") {
-      const body = await request.json();
-      const tool = body.tool;
-      if (!["text-to-video", "image-to-video"].includes(tool)) throw new Error("Choose text-to-video or image-to-video.");
-      const seconds = Number(body.endSeconds || MAX_SECONDS);
-      if (seconds !== MAX_SECONDS) throw new Error("Estimate is restricted to 5 seconds in this beta.");
-      const [cost, acct] = await Promise.all([estimate(env, tool, seconds), account(env)]);
-      return json({
-        tool, model: MODEL, resolution: RESOLUTION, seconds,
-        estimatedCredits: Number(cost.estimated_credits || 0),
-        creditsAvailable: acct.credits,
-        autoReload: acct.autoReload,
-        canAfford: Number(cost.estimated_credits || 0) > 0 && acct.credits >= Number(cost.estimated_credits || 0) && ["inactive", "disabled", "off"].includes(acct.autoReload)
-      }, 200, cors(request));
-    }
-    if (url.pathname === "/image-upload-url" && request.method === "POST") {
-      const body = await request.json();
-      const result = await createImageUpload(env, body.mime);
-      return json(result, 200, cors(request));
-    }
-    if (url.pathname === "/image-upload" && request.method === "PUT") {
-      const uploadUrl = url.searchParams.get("url") || "";
-      const result = await streamImageUpload(request, uploadUrl);
-      return json(result, 200, cors(request));
-    }
-    if (url.pathname === "/generate" && request.method === "POST") {
-      if (env.ENABLE_GENERATION !== "true") {
-        return json({ error: "Generation is deliberately disabled. First test the account and estimate safely." }, 403, cors(request));
+    const body = await request.json();
+    const mode = body.mode === "reference" ? "reference" : body.mode === "text" ? "text" : "";
+    if (!mode) return json({ error: "Choose text-to-video or image-to-video." }, 400, headers);
+    const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+    if (prompt.length < 3 || prompt.length > 3000) return json({ error: "Prompt must contain 3–3,000 characters." }, 400, headers);
+    const seconds = String(body.seconds || "5");
+    if (!/^(4|5|6|7|8|9|10|11|12)$/.test(seconds)) return json({ error: "Clip length must be between 4 and 12 seconds." }, 400, headers);
+    const aspect = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(body.aspect_ratio) ? body.aspect_ratio : "16:9";
+    const payload = { model: MODEL, prompt, seconds, mode, size: "720P", aspect_ratio: aspect, n: 1 };
+    if (mode === "reference") {
+      let imageUrl;
+      try { imageUrl = new URL(body.image_url); } catch { return json({ error: "Upload a reference photo first." }, 400, headers); }
+      if (imageUrl.origin !== url.origin || !/^\/media\/[0-9a-f-]{36}$/i.test(imageUrl.pathname)) {
+        return json({ error: "Reference photo must be uploaded through this SceneCraft Worker." }, 400, headers);
       }
-      const body = await request.json();
-      if (body.confirmCredits !== true) throw new Error("A separate explicit credit confirmation is required.");
-      const options = allowedOptions(body);
-      const [cost, acct] = await Promise.all([
-        estimate(env, options.tool, options.seconds),
-        account(env)
-      ]);
-      const required = Number(cost.estimated_credits || 0);
-      const ceiling = Number(env.MAX_CREDITS_PER_JOB || 120);
-      if (!required || required > ceiling) throw new Error("The estimate exceeds the configured per-job credit ceiling. No job was submitted.");
-      if (!["inactive", "disabled", "off"].includes(acct.autoReload)) throw new Error("Auto Reload is not confirmed off by the account API. No job was submitted.");
-      if (acct.credits < required) throw new Error("Not enough credits. No job was submitted.");
-      let endpoint = "/v1/text-to-video";
-      const payload = {
-        name: "SceneCraft AI Studio clip",
-        end_seconds: options.seconds,
-        aspect_ratio: ["16:9", "9:16", "1:1"].includes(body.aspectRatio) ? body.aspectRatio : "16:9",
-        model: MODEL, resolution: RESOLUTION, audio: false,
-        style: { prompt: options.prompt }
-      };
-      if (options.tool === "image-to-video") {
-        endpoint = "/v1/image-to-video";
-        payload.assets = { image_file_path: body.imageFilePath };
-      }
-      const result = await mh(env, endpoint, { method: "POST", body: JSON.stringify(payload) });
-      return json({
-        id: result.id,
-        creditsCharged: Number(result.credits_charged || required),
-        estimatedCredits: required,
-        status: "submitted"
-      }, 200, cors(request));
+      payload.images = [imageUrl.toString()];
     }
-    const projectMatch = url.pathname.match(/^\/projects\/([A-Za-z0-9_-]+)$/);
-    if (projectMatch && request.method === "GET") {
-      const result = await mh(env, "/v1/video-projects/" + encodeURIComponent(projectMatch[1]));
-      return json(result, 200, cors(request));
-    }
-    return json({ error: "Route not found." }, 404, cors(request));
-  } catch (error) {
+    const result = await agnes("/v1/videos", { method: "POST", body: JSON.stringify(payload) }, env);
+    const videoId = result.video_id;
+    if (!videoId) return json({ error: "Provider did not return a video_id. No result can be polled.", providerResponse: result }, 502, headers);
+    return json({ video_id: videoId, status: result.status || "queued", model: MODEL, size: "720P", seconds }, 202, headers);
+  }
+
+  if (url.pathname === "/status" && request.method === "GET") {
+    if (!authorized(request, env)) return json({ error: "Enter the private SceneCraft access code configured by the Worker owner." }, 401, headers);
+    if (!env.AGNES_API_KEY) return json({ error: "AGNES_API_KEY is not configured." }, 503, headers);
+    const videoId = url.searchParams.get("video_id") || "";
+    if (!/^[A-Za-z0-9_-]{4,160}$/.test(videoId)) return json({ error: "A valid video_id is required." }, 400, headers);
+    const result = await agnes("/agnesapi?video_id=" + encodeURIComponent(videoId) + "&model_name=" + encodeURIComponent(MODEL), { method: "GET" }, env);
     return json({
-      error: error.message || "Unexpected error.",
-      code: error.details?.code || null
-    }, error.status || 400, cors(request));
+      video_id: videoId,
+      status: result.status || "processing",
+      progress: Number(result.progress || 0),
+      url: result.status === "completed" ? (result.url || null) : null,
+      error: result.status === "failed" ? (result.error || "Video generation failed.") : null
+    }, 200, headers);
   }
+
+  return json({ error: "Route not found." }, 404, headers);
 }
 export default {
-  fetch(request, env) {
+  async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed." }, 403, cors(request));
-    return handle(request, env);
+    try { return await handle(request, env); }
+    catch (error) {
+      return json({ error: error.message || "Unexpected provider error." }, error.status || 500, cors(request));
+    }
   }
 };

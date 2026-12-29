@@ -1,8 +1,12 @@
-name = "scenecraft-magic-hour-proxy"
+name = "scenecraft-agnes-video"
 main = "src/index.js"
 compatibility_date = "2026-12-26"
 workers_dev = true
 
 [vars]
-ENABLE_GENERATION = "false"
-MAX_CREDITS_PER_JOB = "120"
+ENABLE_AGNES_GENERATION = "false"
+AGNES_FREE_TRIAL_CONFIRMED = "false"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "scenecraft-media"

@@ -1,0 +1,21 @@
+name: Validate SceneCraft
+on:
+  push:
+    branches: [main, feature/agnes-free-video-engine]
+  pull_request:
+    branches: [main, feature/scenecraft-safe-generator-foundation]
+  workflow_dispatch:
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript
+        run: node --check app.js && node --check generator.js
+      - name: Check Cloudflare Worker module
+        run: node --input-type=module --check < cloudflare-worker/src/index.js
+      - name: Validate JSON configuration
+        run: node -e "JSON.parse(require('fs').readFileSync('package.json')); JSON.parse(require('fs').readFileSync('manifest.webmanifest')); console.log('JSON files valid')"
