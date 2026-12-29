@@ -19,17 +19,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Prepare static site
+        run: |
+          mkdir -p site
+          cp index.html styles.css generator.css app.js generator.js manifest.webmanifest sw.js site/
+          cp -R assets site/assets
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: |
-            index.html
-            styles.css
-            generator.css
-            app.js
-            generator.js
-            manifest.webmanifest
-            sw.js
-            assets/
+          path: site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
