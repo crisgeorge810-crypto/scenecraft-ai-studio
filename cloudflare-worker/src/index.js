@@ -121,7 +121,8 @@ async function handle(request, env) {
     const seconds = String(body.seconds || "5");
     if (!/^(4|5|6|7|8|9|10|11|12)$/.test(seconds)) return json({ error: "Clip length must be between 4 and 12 seconds." }, 400, headers);
     const aspect = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(body.aspect_ratio) ? body.aspect_ratio : "16:9";
-    const payload = { model: MODEL, prompt, seconds, mode, size: "720P", aspect_ratio: aspect, n: 1 };
+    const finalPrompt = mode === "reference" ? "Use <Picture 1> as the visual reference. Preserve the subject’s identity, facial features, complexion and overall appearance. " + prompt : prompt;
+    const payload = { model: MODEL, prompt: finalPrompt, seconds, mode, size: "720P", aspect_ratio: aspect, n: 1 };
     if (mode === "reference") {
       let imageUrl;
       try { imageUrl = new URL(body.image_url); } catch { return json({ error: "Upload a reference photo first." }, 400, headers); }
