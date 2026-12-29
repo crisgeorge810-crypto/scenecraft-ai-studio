@@ -8,7 +8,7 @@ function createWindow() {
     height: 900,
     minWidth: 1000,
     minHeight: 650,
-    title: "Hotel Manager Pro",
+    title: "SceneCraft AI Studio",
     autoHideMenuBar: true,
     backgroundColor: "#f5f1e8",
     webPreferences: {
