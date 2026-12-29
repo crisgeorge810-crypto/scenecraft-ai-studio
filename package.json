@@ -1,10 +1,9 @@
-
 {
-  "name": "hotel-manager-pro",
-  "version": "1.0.0",
-  "description": "Hotel Manager Pro Windows Desktop Application",
+  "name": "scenecraft-ai-studio",
+  "version": "1.1.0",
+  "description": "SceneCraft AI Studio desktop shell",
   "main": "main.cjs",
-  "author": "Hotel Manager Pro",
+  "author": "SceneCraft AI Studio",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
@@ -15,17 +14,20 @@
     "electron-builder": "^26.0.12"
   },
   "build": {
-    "appId": "com.hotelmanagerpro.desktop",
-    "productName": "Hotel Manager Pro",
+    "appId": "com.scenecraft.ai.studio",
+    "productName": "SceneCraft AI Studio",
     "directories": {
       "output": "release"
     },
     "files": [
       "index.html",
+      "app.js",
+      "styles.css",
       "main.cjs",
       "package.json",
-      "hotel-icon-192.png",
-      "hotel-icon-512.png"
+      "manifest.webmanifest",
+      "sw.js",
+      "assets/**/*"
     ],
     "win": {
       "target": [
