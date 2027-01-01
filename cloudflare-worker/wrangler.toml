@@ -1,4 +1,4 @@
-name = "scenecraft-agnes-video"
+name = "scenecraft-video-engine"
 main = "src/index.js"
 compatibility_date = "2026-12-26"
 workers_dev = true
